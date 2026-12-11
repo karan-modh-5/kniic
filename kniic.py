@@ -1,8 +1,16 @@
-import subprocess, os, ipaddress, argparse, re, time, sys
+import subprocess, os, ipaddress, argparse, re, time, sys, ctypes, psutil, shutil, string, math
 
-version = "1.0.0.6" # Version of the script
+version = "1.0.0.7" # Version of the script
 
 script_name= "kniic"
+
+os_name = os.name
+kashword_printed_on_terminal = False
+# Get the terminal size
+terminal_size = shutil.get_terminal_size()
+# Extract width and height
+terminal_width = terminal_size.columns
+terminal_height = terminal_size.lines
 
 # Variables for storing input parameters
 interface_ip = ""
@@ -11,6 +19,7 @@ gateway_ip = ""
 dns_ip = ""
 dns_ip2 = ""
 interface = ""
+added_ip_dict = {}
 
 # Function to check if input is numeric
 def is_numeric(input_str):
@@ -93,7 +102,7 @@ def get_ip_addresses():
     interfaces = {}
     result = os.popen('ipconfig').read()
     # log_verbose("result: " + str(result))
-    wifi_pattern = re.compile(r"^wi-fi(-\d+)?$")
+    wifi_pattern = re.compile(r"^wifi(-\d+)?$")
     ethernet_pattern = re.compile(r"^ethernet(-?\d+)?$")
     current_interface = None
 
@@ -115,7 +124,7 @@ def display_interfaces(interfaces):
     index = 1
     for interface, ip in interfaces.items():
         # Show only Wi-Fi-x or Ethernet-x interfaces
-        if interface.lower().startswith("wi-fi") or interface.lower().startswith("ethernet"):
+        if interface.lower().startswith("wifi") or interface.lower().startswith("ethernet"):
             print(f"{index}. Interface: {interface}, IP Address: {ip}")
             index += 1
 
@@ -132,8 +141,26 @@ def choose_interface(interfaces):
         except ValueError:
             print("Invalid input. Please enter a number.")
 
+def get_parent_process_name():
+    ppid = os.getppid()
+    parent = psutil.Process(ppid)
+    return parent.name()
+
+parent_name = get_parent_process_name().lower()
+
+def clear_line(line_number):
+    if 'cmd' in parent_name or 'cmd.exe' in parent_name:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetConsoleMode(kernel32.GetStdHandle(-11), 7)
+    print(f"\033[{line_number};1H\033[K", end='')
+
+def blank_new_lines():
+    print("\n" * (terminal_height - 2))  # Prints blank lines to push the output out of view.
+
 def main():
     global interface_ip, subnet_mask, gateway_ip, dns_ip, dns_ip2, interface  # Declare globals
+    blank_new_lines()
+    clear_line(1)
     log_verbose("interface_ip: " + str(interface_ip))
     interfaces = get_ip_addresses()
     log_verbose("interfaces: " + str(interfaces))
@@ -220,7 +247,13 @@ def main():
         subprocess.run(['powershell', '-Command', f'Set-DnsClientServerAddress -InterfaceAlias "{interface}" -ServerAddresses {dns_ip},{dns_ip2}'])
 
     while True:
-        UI = input("ADD - To add another IP interface on same network interface. \nQUIT - To revert back to DHCP mode and release static settings.\n\n: ")
+        blank_new_lines()
+        clear_line(1)
+        print(f"Interface: \033[94m{interface}\n\033[0m\033[92m{interface_ip}/{prefixlength}\033[0m Gateway {gateway_ip}")
+        for ip, cidr in added_ip_dict.items():
+            print(f"\033[92m{ip}/{cidr}\033[0m")
+
+        UI = input("\nADD - To add another IP interface on same network interface. \nREMOVE - To remove any network IP interface from same network interface.\n\nQUIT - To revert back to DHCP mode and release static settings.\n\n: ")
         if UI.upper() == "QUIT" or UI.upper() == "EXIT":
             break
         if UI.upper() == "ADD":
@@ -239,13 +272,13 @@ def main():
                 ADD_subnet_mask = input() or "255.255.255.0"
                 try:
                     if int(ADD_subnet_mask) <= 32:
-                        print("Invalid IP address. Please enter a valid Subnet Mask.")
+                        print("Invalid Subnet Mask. Please enter a valid Subnet Mask.")
                         continue
                 except:
                     if is_valid_subnet_mask(ADD_subnet_mask):
                         break
                     else:
-                        print("Invalid IP address. Please enter a valid Subnet Mask.")
+                        print("Invalid Subnet Mask. Please enter a valid Subnet Mask.")
             ADD_prefixlength = mask_to_prefix(ADD_subnet_mask)
             if VERBOSE_MODE:
                 print(f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress "{ADD_interface_ip}" -PrefixLength {ADD_prefixlength}')
@@ -253,10 +286,33 @@ def main():
             else:
                 subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress "{ADD_interface_ip}" -PrefixLength {ADD_prefixlength} | Out-Null'], capture_output=True)
             print(f'{interface}: {ADD_interface_ip} {ADD_prefixlength} ADDED\n')
+            added_ip_dict[ADD_interface_ip] = ADD_prefixlength
+            continue
+        if UI.upper() == "REMOVE":
+            while True:
+                REMOVE_interface_ip = input("Enter Interface IP address > ")
+                if is_valid_ip(REMOVE_interface_ip):
+                    if is_valid_subnet_mask(REMOVE_interface_ip):
+                        print("Entered value is Subnet Mask not IP Addresss")
+                        continue
+                    else:
+                        break
+                else:
+                    print("Invalid IP address. Please enter a valid IPv4 address.")
+            if REMOVE_interface_ip in added_ip_dict:
+                if VERBOSE_MODE:
+                    print(f'Remove-NetIPAddress -InterfaceAlias "{interface}" -IPAddress "{REMOVE_interface_ip}" -Confirm:$false')
+                    subprocess.run(['powershell', '-Command', f'Remove-NetIPAddress -InterfaceAlias "{interface}" -IPAddress "{REMOVE_interface_ip}" -Confirm:$false'])
+                else:
+                    subprocess.run(['powershell', '-Command', f'Remove-NetIPAddress -InterfaceAlias "{interface}" -IPAddress "{REMOVE_interface_ip}" -Confirm:$false | Out-Null'], capture_output=True)
+                print(f'{interface}: {REMOVE_interface_ip} REMOVED\n')
+                added_ip_dict.pop(REMOVE_interface_ip)
             continue
         else:
             continue
 
+# if __name__ == "__main__":
+    # main()
 try:
     if __name__ == "__main__":
         main()
