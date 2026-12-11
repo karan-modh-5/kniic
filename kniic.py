@@ -1,6 +1,6 @@
 import subprocess, os, ipaddress, argparse, re, time, sys
 
-version = "1.0.0.2" # Version of the script
+version = "1.0.0.3" # Version of the script
 
 script_name= "kniic"
 
@@ -76,7 +76,8 @@ if args.d2:
 def get_ip_addresses():
     interfaces = {}
     result = os.popen('ipconfig').read()
-    
+    wifi_pattern = re.compile(r"^wi-fi(-\d+)?$")
+    ethernet_pattern = re.compile(r"^ethernet(-?\d+)?$")
     current_interface = None
     for line in result.split('\n'):
         if "adapter" in line:
@@ -84,7 +85,7 @@ def get_ip_addresses():
         elif "IPv4 Address" in line:
             if current_interface:
                 ip = line.split(":")[1].strip()
-                if "wi-fi" in current_interface.lower() or "ethernet" in current_interface.lower():
+                if bool(ethernet_pattern.match(current_interface.lower()) or wifi_pattern.match(current_interface.lower())):
                     interfaces[current_interface] = ip
 
     return interfaces
@@ -112,10 +113,8 @@ def choose_interface(interfaces):
 
 def main():
     global interface_ip, subnet_mask, gateway_ip, dns_ip, dns_ip2, interface  # Declare globals
-    # print(interface_ip)
     interfaces = get_ip_addresses()
     interface, INTERFACE_IP = choose_interface(interfaces)
-    # print(interface, INTERFACE_IP)
     if interface_ip == "":
         while True:
             interface_ip = input("Enter Interface IP address > ")
@@ -214,7 +213,6 @@ def main():
                         break
                     else:
                         print("Invalid IP address. Please enter a valid Subnet Mask.")
-            # print(f'netsh interface ipv4 add address "{interface}" {ADD_interface_ip} {ADD_subnet_mask} SkipAsSource=True')
             subprocess.run(f'netsh interface ipv4 add address "{interface}" {ADD_interface_ip} {ADD_subnet_mask} SkipAsSource=True', shell=True)
             print(f'{interface}: {ADD_interface_ip} {ADD_subnet_mask} ADDED\n')
 
