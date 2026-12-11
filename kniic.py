@@ -49,7 +49,7 @@ def mask_to_prefix(mask: str) -> int:
     return binary_str.count("1")
 
 # Argument parser setup for command-line inputs
-parser = argparse.ArgumentParser(description="grandstream zero configuration auto provisioning server")
+parser = argparse.ArgumentParser(description="Network Interface Instant Config")
 parser.add_argument("-v", action="store_true", help="Print version info")
 parser.add_argument("-i", help="Interface IP Address")
 parser.add_argument("-n", help="Subnet Mask")
