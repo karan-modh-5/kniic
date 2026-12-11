@@ -1,6 +1,6 @@
 import subprocess, os, ipaddress, argparse, re, time, sys
 
-version = "1.0.0.3" # Version of the script
+version = "1.0.0.4" # Version of the script
 
 script_name= "kniic"
 
@@ -31,6 +31,13 @@ def is_valid_subnet_mask(subnet_mask):
         return not subnet.with_prefixlen.endswith('/0')  # Ensure the subnet is valid
     except ValueError:
         return False
+
+def mask_to_prefix(mask: str) -> int:
+    # Split into octets
+    octets = mask.split(".")
+    # Convert each octet to binary and count '1's
+    binary_str = "".join([bin(int(octet))[2:].zfill(8) for octet in octets])
+    return binary_str.count("1")
 
 # Argument parser setup for command-line inputs
 parser = argparse.ArgumentParser(description="grandstream zero configuration auto provisioning server")
@@ -75,6 +82,7 @@ if args.d2:
 
 def get_ip_addresses():
     interfaces = {}
+    # result = os.popen('ipconfig').read()
     result = os.popen('ipconfig').read()
     wifi_pattern = re.compile(r"^wi-fi(-\d+)?$")
     ethernet_pattern = re.compile(r"^ethernet(-?\d+)?$")
@@ -85,6 +93,8 @@ def get_ip_addresses():
         elif "IPv4 Address" in line:
             if current_interface:
                 ip = line.split(":")[1].strip()
+                # or current_interface.lower() == "ethernet")
+                # if "wi-fi" in current_interface.lower() or "ethernet" in current_interface.lower():
                 if bool(ethernet_pattern.match(current_interface.lower()) or wifi_pattern.match(current_interface.lower())):
                     interfaces[current_interface] = ip
 
@@ -175,16 +185,20 @@ def main():
             else:
                 print("Invalid IP address. Please enter a valid IPv4 address.")
 
+    prefixlength = mask_to_prefix(subnet_mask)
+    
     # Set static IP
-    subprocess.run(f'netsh interface ip set address name="{interface}" static {interface_ip} {subnet_mask} {gateway_ip}', shell=True)
+    subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore'])
+    # subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore | Out-Null'], capture_output=True)
+    # subprocess.run(f'New-NetIPAddress -InterfaceAlias '{interface}' -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip}', shell=True)
 
-    time.sleep(4)  # Wait before setting DNS
+    # time.sleep(4)  # Wait before setting DNS
 
     # Set primary DNS
-    subprocess.run(f'netsh interface ip set dns name="{interface}" static {dns_ip}', shell=True)
+    subprocess.run(['powershell', '-Command', f'Set-DnsClientServerAddress -InterfaceAlias "{interface}" -ServerAddresses {dns_ip},{dns_ip2}'])
 
     # Add secondary DNS
-    subprocess.run(f'netsh interface ip add dns name="{interface}" {dns_ip2} index=2', shell=True)
+    # subprocess.run(f'netsh interface ip add dns name="{interface}" {dns_ip2} index=2', shell=True)
 
     while True:
         UI = input("ADD - To add another IP interface on same network interface. \nQUIT - To revert back to DHCP mode and release static settings.\n\n: ")
@@ -213,8 +227,10 @@ def main():
                         break
                     else:
                         print("Invalid IP address. Please enter a valid Subnet Mask.")
-            subprocess.run(f'netsh interface ipv4 add address "{interface}" {ADD_interface_ip} {ADD_subnet_mask} SkipAsSource=True', shell=True)
-            print(f'{interface}: {ADD_interface_ip} {ADD_subnet_mask} ADDED\n')
+            ADD_prefixlength = mask_to_prefix(ADD_subnet_mask)            
+            print(f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress "{ADD_interface_ip}" -PrefixLength {ADD_prefixlength}')
+            subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress "{ADD_interface_ip}" -PrefixLength {ADD_prefixlength} | Out-Null'], capture_output=True)
+            print(f'{interface}: {ADD_interface_ip} {ADD_prefixlength} ADDED\n')
 
             continue
 
@@ -230,8 +246,15 @@ except:
 finally:
     # Switch IP to DHCP
     if interface != "":
-        subprocess.run(f'netsh interface ip set address name="{interface}" dhcp', shell=True)
+        subprocess.run(['powershell', '-Command', f'Set-NetIPInterface -InterfaceAlias "{interface}" -Dhcp Enabled'])
         # Switch DNS to DHCP
-        subprocess.run(f'netsh interface ip set dns name="{interface}" dhcp', shell=True)
-        print("Switched back to DHCP mode")
+        subprocess.run(['powershell', '-Command', f'Set-DnsClientServerAddress -InterfaceAlias "{interface}" -ResetServerAddresses'])
+        subprocess.run(['powershell', '-Command', f'Remove-NetRoute -InterfaceAlias "{interface}" -DestinationPrefix "0.0.0.0/0" -Confirm:$false'])
+        # subprocess.run(['powershell', '-Command', f'ipconfig /renew "{interface}" | Out-Null'], capture_output=True, timeout=1) # seconds
+        try:
+            subprocess.run( ["ipconfig", "/renew", interface], capture_output=True, text=True, timeout=1) # give DHCP a few seconds )
+            print("Switched back to DHCP mode")
+        except subprocess.TimeoutExpired:
+            print(f"Timeout: DHCP renew on {interface} took too long")
+
         print(f"\n[{script_name}_v{version}]:")
