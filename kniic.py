@@ -1,6 +1,6 @@
 import subprocess, os, ipaddress, argparse, re, time, sys
 
-version = "1.0.0.5" # Version of the script
+version = "1.0.0.6" # Version of the script
 
 script_name= "kniic"
 
@@ -203,13 +203,19 @@ def main():
     
     # Set static IP
     if VERBOSE_MODE:
-        subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore'])
-        log_verbose(f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore')
+        subprocess.run(['powershell', '-Command', f'Set-NetIPInterface -InterfaceAlias "{interface}"  -Dhcp Disabled'])
+        log_verbose(f'Set-NetIPInterface -InterfaceAlias "{interface}"  -Dhcp Disabled')
+        # subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore'])
+        # log_verbose(f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore')
+        subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip}'])
+        log_verbose(f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip}')
         # Set primary DNS
         log_verbose(f'Set-DnsClientServerAddress -InterfaceAlias "{interface}" -ServerAddresses {dns_ip},{dns_ip2}')
         subprocess.run(['powershell', '-Command', f'Set-DnsClientServerAddress -InterfaceAlias "{interface}" -ServerAddresses {dns_ip},{dns_ip2}'])
     else:
-        subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore | Out-Null'], capture_output=True)
+        subprocess.run(['powershell', '-Command', f'Set-NetIPInterface -InterfaceAlias "{interface}"  -Dhcp Disabled'])
+        # subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} -PolicyStore ActiveStore | Out-Null'], capture_output=True)
+        subprocess.run(['powershell', '-Command', f'New-NetIPAddress -InterfaceAlias "{interface}" -IPAddress {interface_ip} -PrefixLength {prefixlength} -DefaultGateway {gateway_ip} | Out-Null'], capture_output=True)
         # Set primary DNS
         subprocess.run(['powershell', '-Command', f'Set-DnsClientServerAddress -InterfaceAlias "{interface}" -ServerAddresses {dns_ip},{dns_ip2}'])
 
