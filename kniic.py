@@ -1,11 +1,6 @@
-import subprocess
-import os
-import ipaddress
-import argparse
-import re
-import time
+import subprocess, os, ipaddress, argparse, re, time, sys
 
-version = "1.0.0.1" # Version of the script
+version = "1.0.0.2" # Version of the script
 
 script_name= "kniic"
 
@@ -89,13 +84,18 @@ def get_ip_addresses():
         elif "IPv4 Address" in line:
             if current_interface:
                 ip = line.split(":")[1].strip()
-                interfaces[current_interface] = ip
+                if "wi-fi" in current_interface.lower() or "ethernet" in current_interface.lower():
+                    interfaces[current_interface] = ip
 
     return interfaces
 
 def display_interfaces(interfaces):
-    for index, (interface, ip) in enumerate(interfaces.items(), start=1):
-        print(f"{index}. Interface: {interface}, IP Address: {ip}")
+    index = 1
+    for interface, ip in interfaces.items():
+        # Show only Wi-Fi-x or Ethernet-x interfaces
+        if interface.lower().startswith("wi-fi") or interface.lower().startswith("ethernet"):
+            print(f"{index}. Interface: {interface}, IP Address: {ip}")
+            index += 1
 
 def choose_interface(interfaces):
     while True:
@@ -115,6 +115,7 @@ def main():
     # print(interface_ip)
     interfaces = get_ip_addresses()
     interface, INTERFACE_IP = choose_interface(interfaces)
+    # print(interface, INTERFACE_IP)
     if interface_ip == "":
         while True:
             interface_ip = input("Enter Interface IP address > ")
